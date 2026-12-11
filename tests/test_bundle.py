@@ -278,7 +278,8 @@ def test_run_of_some_packages_numbers_its_nodes_as_it_goes(tmp_path: Path) -> No
     part = read_json(part_dir / "bublik.json")["iters"][0]
     by_name = {node["name"]: node for node in whole["iters"]}
 
-    assert [node["name"] for node in part["iters"]] == ["prologue", "basic", "rss"]
+    ran = ["prologue", "basic", "rss", "epilogue"]
+    assert [node["name"] for node in part["iters"]] == ran
     # Up to the first package left out the runs are the same.
     assert part["iters"][1]["test_id"] == by_name["basic"]["test_id"]
     # What follows it has other numbers, as in a real run of a part of a suite.
@@ -287,12 +288,16 @@ def test_run_of_some_packages_numbers_its_nodes_as_it_goes(tmp_path: Path) -> No
     assert [leaf["name"] for leaf in rss["iters"]] == [
         leaf["name"] for leaf in by_name["rss"]["iters"]
     ]
+    # The suite's own epilogue runs last in both, so earlier in the part.
+    assert whole["iters"][-1]["name"] == "epilogue"
+    assert part["iters"][-1]["type"] == "test"
+    assert part["iters"][-1]["test_id"] < by_name["epilogue"]["test_id"]
     # Every node of the run has its log, and the plan lists what ran.
     tree = read_json(part_dir / "json" / "tree.json")["tree"]
     assert (part_dir / "json" / f"node_id{rss['test_id']}.json").is_file()
     assert f"node_id{rss['test_id']}.json" in tree
     plan = read_json(part_dir / "bublik.json")["plan"]
-    assert [child["name"] for child in plan["children"]] == ["prologue", "basic", "rss"]
+    assert [child["name"] for child in plan["children"]] == ran
 
 
 def test_run_of_some_packages_needs_a_fixture_with_packages(tmp_path: Path) -> None:

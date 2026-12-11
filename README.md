@@ -148,6 +148,8 @@ bublik-e2e generate \
 
 The nodes of such a run are numbered as the run goes, so a package that follows
 one left out has another execution number than in a run of the whole suite.
+So has a test the suite runs itself after its packages, as net-drv-ts does its
+`epilogue`: it runs in a run of a part too, after fewer tests.
 That is what a view merging several runs has to cope with. Only the synthetic
 fixtures (`net-drv-ts`, `dpdk-ethdev-ts`) have packages to choose from; an
 unknown package or a fixture without packages is an error.

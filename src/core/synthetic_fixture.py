@@ -293,6 +293,7 @@ class SyntheticFixture(BaseFixture):
         packages: tuple[Package, ...],
         tags: dict[str, str | None],
         tests: tuple[TestFamily, ...] = (),
+        closing_tests: tuple[TestFamily, ...] = (),
         profiles: tuple[RunProfile, ...] = (),
         root_objective: str | None = None,
         report_configs: tuple[dict[str, Any], ...] = (),
@@ -305,6 +306,10 @@ class SyntheticFixture(BaseFixture):
         # Leaf tests emitted directly under the run root (e.g. a top-level
         # ``prologue``), matching real suites that log these as tests, not packages.
         self.tests = tests
+        # Leaf tests under the run root that run after the packages (e.g. a
+        # top-level ``epilogue``). They run in a run of only some packages too,
+        # so their place in the run depends on what ran before them.
+        self.closing_tests = closing_tests
         self.tags = tags
         self.profiles = profiles
         self.root_objective = root_objective
@@ -464,7 +469,13 @@ class SyntheticFixture(BaseFixture):
                 }
             )
 
-        child_nodes = root_test_nodes + package_nodes
+        closing_test_nodes = [
+            make_leaf([self.name], family, parameters, tin)
+            for family in self.closing_tests
+            for tin, parameters in enumerate(family.parameters)
+        ]
+
+        child_nodes = root_test_nodes + package_nodes + closing_test_nodes
         root = {
             "iters": child_nodes,
             "start_ts": child_nodes[0]["start_ts"],

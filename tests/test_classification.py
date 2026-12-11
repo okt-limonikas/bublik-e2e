@@ -144,14 +144,16 @@ def test_a_run_of_some_packages_gets_the_pins_on_what_it_ran() -> None:
     in_ethtool = Pin(id="pause", fixture="net-drv-ts", test="show_pause")
     # At the root and in rss: the run ran it at the root.
     in_both = Pin(id="prologue", fixture="net-drv-ts", test="prologue")
+    # In rss and after the packages: the run ran the suite's own.
+    closing = Pin(id="epilogue", fixture="net-drv-ts", test="epilogue")
     unknown = Pin(id="typo", fixture="net-drv-ts", test="no_such_test")
 
     pins = pins_in_packages(
-        fixture, ("basic",), [in_basic, in_ethtool, in_both, unknown]
+        fixture, ("basic",), [in_basic, in_ethtool, in_both, closing, unknown]
     )
 
     # The unknown one stays, to be reported as it is for a run of the whole.
-    assert [pin.id for pin in pins] == ["rx", "prologue", "typo"]
+    assert [pin.id for pin in pins] == ["rx", "prologue", "epilogue", "typo"]
 
 
 # --------------------------------------------------------------------------

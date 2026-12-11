@@ -533,7 +533,11 @@ def pins_in_packages(
     on a test the fixture does not have at all is kept, to fail as it does for
     a run of the whole suite.
     """
-    ran = {family.name for family in getattr(fixture, "tests", ())}
+    ran = {
+        family.name
+        for attribute in ("tests", "closing_tests")
+        for family in getattr(fixture, attribute, ())
+    }
     left_out: set[str] = set()
     for package in getattr(fixture, "packages", ()):
         names = {family.name for family in package.tests}

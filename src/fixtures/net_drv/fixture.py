@@ -115,6 +115,7 @@ fixture = SyntheticFixture(
     },
     profiles=profiles,
     tests=(one("prologue", "Initialize the network test rig."),),
+    closing_tests=(one("epilogue", "Release the network test rig."),),
     packages=(
         Package(
             name="basic",
