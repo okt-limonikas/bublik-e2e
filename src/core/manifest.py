@@ -20,6 +20,7 @@ from core.bundle import (
     generate_bundle,
     get_meta_value,
     leaf_tests,
+    pins_in_packages,
     spec_from_plan,
 )
 from core.common import CliError, console, read_json, write_json
@@ -411,12 +412,15 @@ def generate_manifest(args: argparse.Namespace, *, show_summary: bool = True) ->
             spec = spec_from_plan(plan)
             bundle_output_dir = staging_dir / spec.id
             generate_bundle(plan.fixture, spec, bundle_output_dir, args.pretty)
+            pins = classification.pins_for(plan.fixture.name, spec.conclusion)
+            if plan.packages is not None:
+                pins = pins_in_packages(plan.fixture, plan.packages, pins)
             pin_records = apply_mix(
                 bundle_output_dir,
                 mixes[plan.mix_name],
                 spec.conclusion,
                 args.pretty,
-                pins=classification.pins_for(plan.fixture.name, spec.conclusion),
+                pins=pins,
             )
             validate_run_log(
                 bundle_output_dir / "bublik.json",

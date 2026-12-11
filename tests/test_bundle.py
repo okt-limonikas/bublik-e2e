@@ -249,3 +249,56 @@ def _leaves(node: dict) -> list[dict]:
     if node.get("type") == "test" and not children:
         return [node]
     return [leaf for child in children for leaf in _leaves(child)]
+
+
+def _spec(fixture, run_id: str, packages: tuple[str, ...] | None = None) -> FixtureSpec:
+    return FixtureSpec(
+        id=run_id,
+        fixture_name=fixture.name,
+        fixture_id=f"e2e:{run_id}",
+        project=fixture.project,
+        conclusion="ok",
+        mix_name="test",
+        run_date="2026-04-25",
+        tags={"ordinal": "1"},
+        packages=packages,
+    )
+
+
+def test_run_of_some_packages_numbers_its_nodes_as_it_goes(tmp_path: Path) -> None:
+    fixture = discover_fixtures()["net-drv-ts"]
+    whole_dir, part_dir = tmp_path / "whole", tmp_path / "part"
+
+    generate_bundle(fixture, _spec(fixture, "whole"), whole_dir, pretty=False)
+    generate_bundle(
+        fixture, _spec(fixture, "part", ("basic", "rss")), part_dir, pretty=False
+    )
+
+    whole = read_json(whole_dir / "bublik.json")["iters"][0]
+    part = read_json(part_dir / "bublik.json")["iters"][0]
+    by_name = {node["name"]: node for node in whole["iters"]}
+
+    assert [node["name"] for node in part["iters"]] == ["prologue", "basic", "rss"]
+    # Up to the first package left out the runs are the same.
+    assert part["iters"][1]["test_id"] == by_name["basic"]["test_id"]
+    # What follows it has other numbers, as in a real run of a part of a suite.
+    rss = part["iters"][2]
+    assert rss["test_id"] < by_name["rss"]["test_id"]
+    assert [leaf["name"] for leaf in rss["iters"]] == [
+        leaf["name"] for leaf in by_name["rss"]["iters"]
+    ]
+    # Every node of the run has its log, and the plan lists what ran.
+    tree = read_json(part_dir / "json" / "tree.json")["tree"]
+    assert (part_dir / "json" / f"node_id{rss['test_id']}.json").is_file()
+    assert f"node_id{rss['test_id']}.json" in tree
+    plan = read_json(part_dir / "bublik.json")["plan"]
+    assert [child["name"] for child in plan["children"]] == ["prologue", "basic", "rss"]
+
+
+def test_run_of_some_packages_needs_a_fixture_with_packages(tmp_path: Path) -> None:
+    fixture = discover_fixtures()["basic"]
+
+    with pytest.raises(Exception, match="generation failed"):
+        generate_bundle(
+            fixture, _spec(fixture, "part", ("storage",)), tmp_path / "part", False
+        )

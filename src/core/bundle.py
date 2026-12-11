@@ -38,6 +38,8 @@ class FixtureSpec:
     # Exact ISO start (tz-aware) to rebase the run onto, instead of the
     # deterministic noon slot on ``run_date``. Live runs start "now".
     start: str | None = None
+    # The top-level packages the run ran (``+only()``); None is all of them.
+    packages: tuple[str, ...] | None = None
 
 
 def upsert_meta(
@@ -454,7 +456,10 @@ def generate_bundle(
     pretty: bool,
 ) -> Path:
     try:
-        fixture.generate(output_dir, pretty)
+        if spec.packages is None:
+            fixture.generate(output_dir, pretty)
+        else:
+            fixture.generate(output_dir, pretty, packages=spec.packages)
     except Exception as exc:
         raise CliError(f"fixture {fixture.name!r} generation failed: {exc}") from exc
     for required in ("meta_data.json", "bublik.json"):
@@ -519,6 +524,26 @@ def set_leaf_result(
         node["err"] = ""
 
 
+def pins_in_packages(
+    fixture: FixtureProvider, packages: Sequence[str], pins: Sequence[Pin]
+) -> tuple[Pin, ...]:
+    """The pins that apply to a run of only ``packages`` of ``fixture``.
+
+    A pin on a test of a package the run left out does not apply to it. A pin
+    on a test the fixture does not have at all is kept, to fail as it does for
+    a run of the whole suite.
+    """
+    ran = {family.name for family in getattr(fixture, "tests", ())}
+    left_out: set[str] = set()
+    for package in getattr(fixture, "packages", ()):
+        names = {family.name for family in package.tests}
+        if package.name in packages:
+            ran |= names
+        else:
+            left_out |= names
+    return tuple(pin for pin in pins if pin.test in ran or pin.test not in left_out)
+
+
 def apply_pins(
     leaves: list[dict[str, Any]], pins: Sequence[Pin]
 ) -> tuple[set[int], list[dict[str, Any]]]:
@@ -529,9 +554,10 @@ def apply_pins(
     describe what was pinned, for the manifest.
 
     A pin matches by test name and, when it names ``iterations``, by ``tin``. The
-    fixture tree is identical across every run of a fixture, so the same pin
-    selects the same leaves in every run — which is exactly what makes a rule
-    written against one run assert against another.
+    fixture tree is identical across every run of the whole of a fixture, so the
+    same pin selects the same leaves in every such run — which is exactly what
+    makes a rule written against one run assert against another. A run of only
+    some packages gets the pins on what it ran (see ``pins_in_packages``).
     """
     reserved: set[int] = set()
     records: list[dict[str, Any]] = []
@@ -704,4 +730,5 @@ def spec_from_plan(plan: PlannedRun) -> FixtureSpec:
         run_date=plan.run_date,
         metas={"RUN_STATUS": status},
         tags={"ordinal": str(plan.ordinal)},
+        packages=plan.packages,
     )

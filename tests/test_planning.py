@@ -17,9 +17,15 @@ from core.planning import (
 
 
 @dataclass
+class _StubPackage:
+    name: str
+
+
+@dataclass
 class _StubFixture:
     name: str
     default_mix: str = "fixture-default"
+    packages: tuple[_StubPackage, ...] = ()
 
 
 def _fixtures(*names: str) -> dict[str, _StubFixture]:
@@ -84,8 +90,8 @@ def test_parse_day_entry_supports_fixture_mix_and_count() -> None:
 
     assert run_date == "2026-04-21"
     assert specs == [
-        ("basic", "nok-warning", "warning-mix", None, 2, "api"),
-        (None, "error", None, None, 1, "api"),
+        ("basic", "nok-warning", "warning-mix", None, 2, "api", None),
+        (None, "error", None, None, 1, "api", None),
     ]
 
 
@@ -96,9 +102,9 @@ def test_parse_day_entry_supports_ui_import_marker() -> None:
 
     assert run_date == "2026-04-21"
     assert specs == [
-        ("basic", "ok", None, None, 1, "ui"),
-        ("basic", "nok-warning", "warning-mix", None, 2, "ui"),
-        (None, "error", None, None, 1, "api"),
+        ("basic", "ok", None, None, 1, "ui", None),
+        ("basic", "nok-warning", "warning-mix", None, 2, "ui", None),
+        (None, "error", None, None, 1, "api", None),
     ]
 
 
@@ -109,7 +115,7 @@ def test_parse_day_entry_parses_inline_mix() -> None:
 
     assert run_date == "2026-04-21"
     assert len(specs) == 1
-    fixture_name, conclusion, mix_name, mix_values, count, import_via = specs[0]
+    fixture_name, conclusion, mix_name, mix_values, count, import_via, _ = specs[0]
     assert (fixture_name, conclusion, mix_name, count) == (
         "net-drv-ts",
         "nok-warning",
@@ -125,7 +131,7 @@ def test_parse_day_entry_parses_inline_mix() -> None:
 def test_parse_day_entry_parses_inline_mix_with_ui_marker() -> None:
     _, specs = parse_day_entry("2026-04-21:basic.nok-warning@unexpectedFailed=20%+ui=2")
 
-    fixture_name, conclusion, mix_name, mix_values, count, import_via = specs[0]
+    fixture_name, conclusion, mix_name, mix_values, count, import_via, _ = specs[0]
     assert (fixture_name, conclusion, count, import_via) == (
         "basic",
         "nok-warning",
@@ -133,6 +139,77 @@ def test_parse_day_entry_parses_inline_mix_with_ui_marker() -> None:
         "ui",
     )
     assert [v.key for v in mix_values] == ["unexpectedFailed"]
+
+
+def test_parse_day_entry_supports_only_marker() -> None:
+    _, specs = parse_day_entry(
+        "2026-04-21:net-drv-ts.ok+only(rss/basic)=1,"
+        "net-drv-ts.nok-warning@warning-mix+only( basic )+ui=2,"
+        "net-drv-ts.nok-warning@unexpectedFailed=20%+only(basic)=1"
+    )
+
+    assert specs[:2] == [
+        ("net-drv-ts", "ok", None, None, 1, "api", ("rss", "basic")),
+        ("net-drv-ts", "nok-warning", "warning-mix", None, 2, "ui", ("basic",)),
+    ]
+    fixture_name, conclusion, _, mix_values, count, _, packages = specs[2]
+    assert (fixture_name, conclusion, count, packages) == (
+        "net-drv-ts",
+        "nok-warning",
+        1,
+        ("basic",),
+    )
+    assert [v.key for v in mix_values] == ["unexpectedFailed"]
+
+
+def test_parse_day_entry_rejects_only_marker_without_packages() -> None:
+    with pytest.raises(CliError, match="names no packages"):
+        parse_day_entry("2026-04-21:net-drv-ts.ok+only()=1")
+
+
+def test_build_plan_gives_runs_their_packages_in_fixture_order() -> None:
+    args = argparse.Namespace(
+        day=["2026-04-21:suite.ok=1,suite.ok+only(rss/basic)=1"],
+        fill=None,
+        dates=None,
+        runs=None,
+        mix=None,
+    )
+    fixtures = {
+        "suite": _StubFixture(
+            name="suite",
+            packages=(_StubPackage("basic"), _StubPackage("ptp"), _StubPackage("rss")),
+        )
+    }
+    planned, _ = build_plan(args, fixtures, build_mixes(args))
+
+    assert [run.packages for run in planned] == [None, ("basic", "rss")]
+
+
+def test_build_plan_rejects_only_marker_with_unknown_package() -> None:
+    args = argparse.Namespace(
+        day=["2026-04-21:suite.ok+only(basic/nope)=1"],
+        fill=None,
+        dates=None,
+        runs=None,
+        mix=None,
+    )
+    fixtures = {"suite": _StubFixture(name="suite", packages=(_StubPackage("basic"),))}
+
+    with pytest.raises(CliError, match="has no package nope"):
+        build_plan(args, fixtures, build_mixes(args))
+
+
+def test_build_plan_rejects_only_marker_for_fixture_without_packages() -> None:
+    args = argparse.Namespace(
+        day=["2026-04-21:basic.ok+only(storage)=1"],
+        fill=None,
+        dates=None,
+        runs=None,
+        mix=None,
+    )
+    with pytest.raises(CliError, match="has no packages to run only some of"):
+        build_plan(args, _fixtures("basic"), build_mixes(args))
 
 
 def test_parse_day_entry_rejects_unknown_conclusion() -> None:

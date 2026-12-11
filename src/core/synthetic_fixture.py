@@ -334,7 +334,28 @@ class SyntheticFixture(BaseFixture):
             plan["children"] = [self.build_plan(child) for child in children]
         return plan
 
-    def generate(self, output_dir: Path, pretty: bool) -> None:
+    def generate(
+        self,
+        output_dir: Path,
+        pretty: bool,
+        packages: tuple[str, ...] | None = None,
+    ) -> None:
+        """Write the bundle of a run of the suite.
+
+        With ``packages``, the run ran only these top-level packages, as a run
+        of a part of a test suite does. Its nodes are numbered as the run goes,
+        so what follows a package left out has other numbers than in a run of
+        the whole suite.
+        """
+        run_packages = self.packages
+        if packages is not None:
+            unknown = sorted(set(packages) - {package.name for package in run_packages})
+            if unknown:
+                raise ValueError(f"no package {', '.join(unknown)} in {self.name}")
+            run_packages = tuple(
+                package for package in run_packages if package.name in packages
+            )
+
         if output_dir.exists():
             shutil.rmtree(output_dir)
         output_dir.mkdir(parents=True)
@@ -408,7 +429,7 @@ class SyntheticFixture(BaseFixture):
         ]
 
         package_nodes: list[dict[str, Any]] = []
-        for package in self.packages:
+        for package in run_packages:
             children = [
                 make_leaf([self.name, package.name], family, parameters, tin)
                 for family in package.tests
