@@ -25,7 +25,8 @@ MixValueSpec = Union[int, float, str]
 # compact "key=value,key=value" string the --mix option takes.
 MixSpec = Union[dict[str, MixValueSpec], str]
 
-# One day, either as a list of "[fixture.]conclusion[@mix][+ui]=count" items
+# One day, either as a list of
+# "[fixture.]conclusion[@mix][+only(pkg/pkg)][+ui]=count" items
 # (preferred — one run group per line) or as a single comma-separated string.
 # An empty list is a planned day with no runs.
 DaySpec = Union[list[str], str]
@@ -276,8 +277,10 @@ class Plan(BaseModel):
     days: dict[date, DaySpec] = Field(
         description=(
             "Runs per calendar date. Each item is "
-            "'[fixture.]conclusion[@mix][+ui]=count'; a trailing +ui marks runs "
-            "for import through the Playwright UI form instead of the API."
+            "'[fixture.]conclusion[@mix][+only(pkg/pkg)][+ui]=count'; a trailing "
+            "+ui marks runs for import through the Playwright UI form instead "
+            "of the API, and +only(pkg/pkg) makes them run only these top-level "
+            "packages of the fixture."
         ),
     )
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import re
 
 from core.common import CliError, sanitize_path_part
 from core.constants import (
@@ -33,6 +34,8 @@ class PlannedRun:
     ordinal: int
     day_index: int
     import_via: str = "api"
+    # The top-level packages the run ran, in the fixture's order; None is all.
+    packages: tuple[str, ...] | None = None
 
 
 def parse_date(value: str) -> datetime:
@@ -127,26 +130,38 @@ def validate_conclusion(conclusion: str) -> None:
         raise CliError(f"unknown conclusion {conclusion!r}; expected one of: {valid}")
 
 
-def parse_day_entry(
-    entry: str,
-) -> tuple[
-    str, list[tuple[str | None, str, str | None, list[MixValue] | None, int, str]]
-]:
-    """Parse ``YYYY-MM-DD:[fixture.]conclusion[@mixref][+ui]=count,...``.
+# One item of a day: fixture, conclusion, mix name, inline mix, count, how the
+# runs are imported, and the packages of ``+only()``.
+DayItem = tuple[
+    str | None,
+    str,
+    str | None,
+    list[MixValue] | None,
+    int,
+    str,
+    tuple[str, ...] | None,
+]
+
+_ONLY_MARKER = re.compile(r"^(?P<rest>.*)\+only\((?P<packages>[^()]*)\)$")
+
+
+def parse_day_entry(entry: str) -> tuple[str, list[DayItem]]:
+    """Parse ``YYYY-MM-DD:[fixture.]conclusion[@mixref][+only(pkg/pkg)][+ui]=count,...``.
 
     ``mixref`` is either a named ``--mix`` reference or an inline definition
     ``key=val;key=val``; inline definitions are returned as parsed ``MixValue``
     lists. The count is split off the right (``rsplit``) so inline ``=`` signs
     in the mix do not confuse it. A trailing ``+ui`` marks the runs for import
     through the UI (the Playwright suite) instead of the CLI's API import.
+    ``+only(pkg/pkg)`` makes the runs run only these top-level packages of the
+    fixture, as a run of a part of a test suite does; the last item of each
+    spec is then the tuple of their names, and None otherwise.
     """
     if ":" not in entry:
         raise CliError("--day must be YYYY-MM-DD:spec")
     date_raw, spec_raw = entry.split(":", 1)
     run_date = parse_date(date_raw.strip()).date().isoformat()
-    specs: list[
-        tuple[str | None, str, str | None, list[MixValue] | None, int, str]
-    ] = []
+    specs: list[DayItem] = []
     for item in spec_raw.split(","):
         item = item.strip()
         if not item:
@@ -164,6 +179,15 @@ def parse_day_entry(
         if lhs.endswith("+ui"):
             import_via = "ui"
             lhs = lhs[: -len("+ui")].strip()
+        packages: tuple[str, ...] | None = None
+        only = _ONLY_MARKER.match(lhs)
+        if only:
+            lhs = only["rest"].strip()
+            packages = tuple(
+                name.strip() for name in only["packages"].split("/") if name.strip()
+            )
+            if not packages:
+                raise CliError(f"+only() in {item!r} names no packages")
         mix_name: str | None = None
         mix_values: list[MixValue] | None = None
         if "@" in lhs:
@@ -180,9 +204,35 @@ def parse_day_entry(
             fixture_name, conclusion = [part.strip() for part in lhs.split(".", 1)]
         validate_conclusion(conclusion)
         specs.append(
-            (fixture_name, conclusion, mix_name, mix_values, count, import_via)
+            (
+                fixture_name,
+                conclusion,
+                mix_name,
+                mix_values,
+                count,
+                import_via,
+                packages,
+            )
         )
     return run_date, specs
+
+
+def fixture_packages(
+    fixture: FixtureProvider, names: tuple[str, ...]
+) -> tuple[str, ...]:
+    """The packages of ``+only()`` for ``fixture``, in the order it runs them."""
+    known = [package.name for package in getattr(fixture, "packages", ())]
+    if not known:
+        raise CliError(
+            f"fixture {fixture.name!r} has no packages to run only some of (+only)"
+        )
+    unknown = sorted(set(names) - set(known))
+    if unknown:
+        raise CliError(
+            f"fixture {fixture.name!r} has no package {', '.join(unknown)} "
+            f"(+only); it has: {', '.join(known)}"
+        )
+    return tuple(name for name in known if name in names)
 
 
 def build_mixes(args: argparse.Namespace) -> dict[str, list[MixValue]]:
@@ -210,7 +260,15 @@ def plan_from_days(
         if not specs:
             empty_dates.append(run_date)
             continue
-        for fixture_name, conclusion, mix_name, mix_values, count, import_via in specs:
+        for (
+            fixture_name,
+            conclusion,
+            mix_name,
+            mix_values,
+            count,
+            import_via,
+            packages,
+        ) in specs:
             if mix_values is not None:
                 # Register the inline mix under a synthetic name so the manifest
                 # resolves it through the same mixes[...] lookup as named mixes.
@@ -221,6 +279,11 @@ def plan_from_days(
             for name in names:
                 if name not in fixtures:
                     raise CliError(f"unknown fixture {name!r} in --day")
+                run_packages = (
+                    fixture_packages(fixtures[name], packages)
+                    if packages is not None
+                    else None
+                )
                 for _ in range(count):
                     ordinal = len(planned) + 1
                     planned.append(
@@ -235,6 +298,7 @@ def plan_from_days(
                             ordinal=ordinal,
                             day_index=day_index,
                             import_via=import_via,
+                            packages=run_packages,
                         )
                     )
         day_index += 1

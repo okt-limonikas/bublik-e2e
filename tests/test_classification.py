@@ -5,7 +5,13 @@ from unittest.mock import ANY
 
 import pytest
 
-from core.bundle import FixtureSpec, apply_mix, collect_leaf_tests, generate_bundle
+from core.bundle import (
+    FixtureSpec,
+    apply_mix,
+    collect_leaf_tests,
+    generate_bundle,
+    pins_in_packages,
+)
 from core.classification import Pin, build_classification, classification_manifest
 from core.classify_api import classify_options, find_result, matcher_for, rules_of
 from core.common import CliError, read_json
@@ -130,6 +136,22 @@ def test_a_pin_that_selects_nothing_is_an_error(tmp_path: Path) -> None:
             pretty=True,
             pins=[Pin(id="nope", fixture="net-drv-ts", test="no_such_test")],
         )
+
+
+def test_a_run_of_some_packages_gets_the_pins_on_what_it_ran() -> None:
+    fixture = discover_fixtures()["net-drv-ts"]
+    in_basic = Pin(id="rx", fixture="net-drv-ts", test="rx_mode")
+    in_ethtool = Pin(id="pause", fixture="net-drv-ts", test="show_pause")
+    # At the root and in rss: the run ran it at the root.
+    in_both = Pin(id="prologue", fixture="net-drv-ts", test="prologue")
+    unknown = Pin(id="typo", fixture="net-drv-ts", test="no_such_test")
+
+    pins = pins_in_packages(
+        fixture, ("basic",), [in_basic, in_ethtool, in_both, unknown]
+    )
+
+    # The unknown one stays, to be reported as it is for a run of the whole.
+    assert [pin.id for pin in pins] == ["rx", "prologue", "typo"]
 
 
 # --------------------------------------------------------------------------

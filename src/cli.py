@@ -83,9 +83,10 @@ DayOpt = Annotated[
     typer.Option(
         metavar="YYYY-MM-DD:SPEC",
         help="Runs for one date. SPEC is a comma list of "
-        "\\[fixture.]conclusion\\[@mix]\\[+ui]=count. A trailing +ui marks the "
-        "runs for import through the UI (Playwright) instead of the CLI API "
-        "import. Conclusions: ok, nok-warning, "
+        "\\[fixture.]conclusion\\[@mix]\\[+only(pkg/pkg)]\\[+ui]=count. A trailing "
+        "+ui marks the runs for import through the UI (Playwright) instead of "
+        "the CLI API import; +only(pkg/pkg) makes them run only these "
+        "top-level packages of the fixture. Conclusions: ok, nok-warning, "
         "nok-error, warning, error, running, busy, stopped, interrupted, "
         "compromised. An unprefixed conclusion applies to every discovered "
         "fixture; prefix with a fixture name (e.g. dpdk-ethdev-ts.ok) to scope "

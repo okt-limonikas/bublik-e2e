@@ -136,6 +136,22 @@ bublik-e2e generate \
   --day "2026-04-21:net-drv-ts.nok-warning@unexpectedFailed=20%;unexpectedSkipped=5%=2"
 ```
 
+A run of a real suite often runs only a part of it. `+only(pkg/pkg)` after the
+conclusion (and the mix, if any) makes the runs run only these top-level
+packages of the fixture, in the fixture's order:
+
+```bash
+bublik-e2e generate \
+  --publish-dir ./data/logs/logs/e2e \
+  --day "2026-04-21:net-drv-ts.ok=1,net-drv-ts.ok+only(basic/rss)=1"
+```
+
+The nodes of such a run are numbered as the run goes, so a package that follows
+one left out has another execution number than in a run of the whole suite.
+That is what a view merging several runs has to cope with. Only the synthetic
+fixtures (`net-drv-ts`, `dpdk-ethdev-ts`) have packages to choose from; an
+unknown package or a fixture without packages is an error.
+
 An unprefixed conclusion (e.g. `ok=1`) applies to **every** discovered fixture;
 prefix it with a fixture name (`basic.ok=1`) to scope it. Pass `--runs` only in
 `--fill` mode, or with `--day` as an optional assertion that the derived count
@@ -163,6 +179,7 @@ days:
     - basic.ok=1
     - net-drv-ts.nok-warning@warn=1
     - basic.ok+ui=1       # imported through the UI, not the API
+    - net-drv-ts.ok+only(basic/rss)=1   # ran only two of the packages
 ```
 
 ```bash
