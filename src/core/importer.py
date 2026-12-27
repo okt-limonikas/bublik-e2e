@@ -572,7 +572,6 @@ def ensure_api_projects(
         "DASHBOARD_DEFAULT_MODE": "two_days_two_columns",
         "EMAIL_PROJECT_WATCHERS": [],
         "RUN_STATUS_BY_NOK_BORDERS": list(NOK_BORDERS),
-        "FILES_TO_GENERATE_METADATA": ["meta_data.txt"],
         "NOT_PERMISSION_REQUIRED_ACTIONS": [],
     }
 
